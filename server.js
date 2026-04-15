@@ -1,84 +1,107 @@
+require('dotenv').config();
 const express = require('express');
-const fs = require('fs');
+const { neon } = require('@neondatabase/serverless');
 const path = require('path');
 
 const app = express();
 const PORT = 3000;
-const DATA_FILE = path.join(__dirname, 'tasks.json');
+const sql = neon(process.env.DATABASE_URL);
 
 app.use(express.json());
 app.use(express.static(path.join(__dirname, 'public')));
 
-function loadTasks() {
-  if (!fs.existsSync(DATA_FILE)) return [];
-  try {
-    return JSON.parse(fs.readFileSync(DATA_FILE, 'utf8'));
-  } catch {
-    return [];
-  }
+async function ensureTable() {
+  await sql`
+    CREATE TABLE IF NOT EXISTS tasks (
+      id          TEXT PRIMARY KEY,
+      title       TEXT NOT NULL,
+      due_date    TEXT NOT NULL,
+      owner       TEXT NOT NULL,
+      notes       TEXT DEFAULT '',
+      created_at  TEXT NOT NULL,
+      completed   BOOLEAN DEFAULT FALSE,
+      completed_at TEXT,
+      completed_by TEXT
+    )
+  `;
 }
 
-function saveTasks(tasks) {
-  fs.writeFileSync(DATA_FILE, JSON.stringify(tasks, null, 2));
+function rowToTask(row) {
+  return {
+    id: row.id,
+    title: row.title,
+    dueDate: row.due_date,
+    owner: row.owner,
+    notes: row.notes,
+    createdAt: row.created_at,
+    completed: row.completed,
+    completedAt: row.completed_at,
+    completedBy: row.completed_by,
+  };
 }
 
-app.get('/api/tasks', (req, res) => {
-  const tasks = loadTasks();
-  const active = tasks.filter(t => !t.completed)
+app.get('/api/tasks', async (req, res) => {
+  const rows = await sql`SELECT * FROM tasks`;
+  const all = rows.map(rowToTask);
+  const active = all
+    .filter(t => !t.completed)
     .sort((a, b) => new Date(a.dueDate) - new Date(b.dueDate));
-  const completed = tasks.filter(t => t.completed)
+  const completed = all
+    .filter(t => t.completed)
     .sort((a, b) => new Date(b.completedAt) - new Date(a.completedAt));
   res.json({ active, completed });
 });
 
-app.post('/api/tasks', (req, res) => {
+app.post('/api/tasks', async (req, res) => {
   const { title, dueDate, owner, notes } = req.body;
   if (!title || !dueDate || !owner) {
     return res.status(400).json({ error: 'Title, due date, and owner are required.' });
   }
-  const tasks = loadTasks();
-  const task = {
-    id: Date.now().toString(),
-    title,
-    dueDate,
-    owner,
-    notes: notes || '',
-    createdAt: new Date().toISOString()
-  };
-  tasks.push(task);
-  saveTasks(tasks);
-  res.status(201).json(task);
+  const id = Date.now().toString();
+  const createdAt = new Date().toISOString();
+  await sql`
+    INSERT INTO tasks (id, title, due_date, owner, notes, created_at)
+    VALUES (${id}, ${title}, ${dueDate}, ${owner}, ${notes || ''}, ${createdAt})
+  `;
+  res.status(201).json({ id, title, dueDate, owner, notes: notes || '', createdAt, completed: false });
 });
 
-app.patch('/api/tasks/:id', (req, res) => {
-  const tasks = loadTasks();
-  const idx = tasks.findIndex(t => t.id === req.params.id);
-  if (idx === -1) return res.status(404).json({ error: 'Task not found.' });
-
+app.patch('/api/tasks/:id', async (req, res) => {
+  const { id } = req.params;
   const { completed, completedBy } = req.body;
+
   if (completed) {
     if (!completedBy || !completedBy.trim()) {
       return res.status(400).json({ error: 'completedBy is required when completing a task.' });
     }
-    tasks[idx] = { ...tasks[idx], completed: true, completedAt: new Date().toISOString(), completedBy: completedBy.trim() };
+    const rows = await sql`
+      UPDATE tasks
+      SET completed = TRUE,
+          completed_at = ${new Date().toISOString()},
+          completed_by = ${completedBy.trim()}
+      WHERE id = ${id}
+      RETURNING *
+    `;
+    if (rows.length === 0) return res.status(404).json({ error: 'Task not found.' });
+    return res.json(rowToTask(rows[0]));
   } else {
-    tasks[idx] = { ...tasks[idx], completed: false, completedAt: null, completedBy: null };
+    const rows = await sql`
+      UPDATE tasks
+      SET completed = FALSE, completed_at = NULL, completed_by = NULL
+      WHERE id = ${id}
+      RETURNING *
+    `;
+    if (rows.length === 0) return res.status(404).json({ error: 'Task not found.' });
+    return res.json(rowToTask(rows[0]));
   }
-
-  saveTasks(tasks);
-  res.json(tasks[idx]);
 });
 
-app.delete('/api/tasks/:id', (req, res) => {
-  const tasks = loadTasks();
-  const filtered = tasks.filter(t => t.id !== req.params.id);
-  if (filtered.length === tasks.length) {
-    return res.status(404).json({ error: 'Task not found.' });
-  }
-  saveTasks(filtered);
+app.delete('/api/tasks/:id', async (req, res) => {
+  const rows = await sql`DELETE FROM tasks WHERE id = ${id} RETURNING id`;
+  if (rows.length === 0) return res.status(404).json({ error: 'Task not found.' });
   res.status(204).end();
 });
 
-app.listen(PORT, () => {
-  console.log(`Task tracker running at http://localhost:${PORT}`);
-});
+ensureTable()
+  .then(() => app.listen(PORT, () => console.log(`Task tracker running at http://localhost:${PORT}`)))
+  .catch(err => { console.error('DB init failed:', err.message); process.exit(1); });
