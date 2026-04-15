@@ -1,0 +1,518 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Task Tracker</title>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      background: #f0f2f5;
+      color: #1a1a2e;
+      min-height: 100vh;
+    }
+
+    header {
+      background: #16213e;
+      color: #fff;
+      padding: 1.25rem 2rem;
+      display: flex;
+      align-items: center;
+      gap: 0.75rem;
+      box-shadow: 0 2px 8px rgba(0,0,0,0.25);
+    }
+    header h1 { font-size: 1.5rem; font-weight: 600; letter-spacing: 0.02em; }
+    header span { font-size: 1.5rem; }
+
+    main { max-width: 860px; margin: 2rem auto; padding: 0 1.25rem; }
+
+    /* ── Add Task Card ── */
+    .card {
+      background: #fff;
+      border-radius: 12px;
+      padding: 1.75rem;
+      box-shadow: 0 1px 4px rgba(0,0,0,0.08);
+      margin-bottom: 2rem;
+    }
+    .card h2 { font-size: 1.1rem; font-weight: 600; margin-bottom: 1.25rem; color: #16213e; }
+
+    .form-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; }
+    .form-group { display: flex; flex-direction: column; gap: 0.35rem; }
+    .form-group.full { grid-column: 1 / -1; }
+
+    label { font-size: 0.8rem; font-weight: 600; color: #555; text-transform: uppercase; letter-spacing: 0.05em; }
+
+    input, textarea {
+      padding: 0.6rem 0.75rem;
+      border: 1.5px solid #d1d5db;
+      border-radius: 7px;
+      font-size: 0.95rem;
+      font-family: inherit;
+      transition: border-color 0.15s;
+      background: #fafafa;
+    }
+    input:focus, textarea:focus { outline: none; border-color: #4f46e5; background: #fff; }
+    textarea { resize: vertical; min-height: 70px; }
+
+    .btn-add {
+      margin-top: 1.1rem;
+      padding: 0.65rem 1.75rem;
+      background: #4f46e5;
+      color: #fff;
+      border: none;
+      border-radius: 7px;
+      font-size: 0.95rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: background 0.15s, transform 0.1s;
+    }
+    .btn-add:hover { background: #4338ca; }
+    .btn-add:active { transform: scale(0.98); }
+
+    .error-msg { margin-top: 0.75rem; color: #dc2626; font-size: 0.88rem; display: none; }
+
+    /* ── Section headers ── */
+    .list-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 1rem;
+    }
+    .list-header h2 { font-size: 1.1rem; font-weight: 600; color: #16213e; }
+
+    .badge {
+      border-radius: 999px;
+      padding: 0.2rem 0.65rem;
+      font-size: 0.8rem;
+      font-weight: 700;
+    }
+    .badge-active { background: #e0e7ff; color: #4f46e5; }
+    .badge-done   { background: #dcfce7; color: #16a34a; }
+
+    .section { margin-bottom: 2.5rem; }
+
+    .task-list { display: flex; flex-direction: column; gap: 0.75rem; }
+
+    .empty-state { text-align: center; color: #9ca3af; padding: 2rem 1rem; font-size: 0.92rem; }
+
+    /* ── Task Items ── */
+    .task-item {
+      background: #fff;
+      border-radius: 10px;
+      padding: 1rem 1.25rem;
+      box-shadow: 0 1px 3px rgba(0,0,0,0.07);
+      display: flex;
+      align-items: flex-start;
+      gap: 1rem;
+      border-left: 4px solid #4f46e5;
+      transition: box-shadow 0.15s;
+    }
+    .task-item:hover { box-shadow: 0 3px 10px rgba(0,0,0,0.1); }
+
+    .task-item.overdue { border-left-color: #dc2626; background: #fff5f5; }
+    .task-item.overdue .task-due { color: #dc2626; font-weight: 700; }
+
+    .task-item.done {
+      border-left-color: #16a34a;
+      background: #f0fdf4;
+      opacity: 0.88;
+    }
+    .task-item.done .task-title { text-decoration: line-through; color: #6b7280; }
+
+    .task-icon { font-size: 1.4rem; margin-top: 0.1rem; flex-shrink: 0; }
+    .task-body { flex: 1; min-width: 0; }
+
+    .task-title { font-size: 1rem; font-weight: 600; margin-bottom: 0.3rem; word-break: break-word; }
+
+    .task-meta {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.6rem;
+      font-size: 0.82rem;
+      color: #6b7280;
+      margin-bottom: 0.3rem;
+    }
+    .task-meta span { display: flex; align-items: center; gap: 0.25rem; }
+
+    .pill {
+      display: inline-block;
+      font-size: 0.72rem;
+      font-weight: 700;
+      padding: 0.1rem 0.5rem;
+      border-radius: 999px;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      margin-left: 0.4rem;
+    }
+    .pill-overdue { background: #fee2e2; color: #dc2626; }
+    .pill-done    { background: #dcfce7; color: #16a34a; }
+
+    .task-notes { font-size: 0.85rem; color: #374151; margin-top: 0.4rem; white-space: pre-wrap; word-break: break-word; }
+
+    /* ── Action buttons area ── */
+    .task-actions { display: flex; flex-direction: column; align-items: flex-end; gap: 0.4rem; flex-shrink: 0; }
+
+    .btn-icon {
+      background: none;
+      border: none;
+      cursor: pointer;
+      font-size: 1.05rem;
+      padding: 0.25rem 0.4rem;
+      border-radius: 5px;
+      transition: color 0.15s, background 0.15s;
+      line-height: 1;
+      white-space: nowrap;
+      font-family: inherit;
+    }
+
+    .btn-done     { color: #6b7280; font-size: 0.82rem; font-weight: 600; }
+    .btn-done:hover { color: #16a34a; background: #dcfce7; }
+
+    .btn-reopen   { color: #6b7280; font-size: 0.82rem; font-weight: 600; }
+    .btn-reopen:hover { color: #4f46e5; background: #e0e7ff; }
+
+    .btn-delete   { color: #d1d5db; }
+    .btn-delete:hover { color: #dc2626; background: #fee2e2; }
+
+    /* ── Inline "completed by" prompt ── */
+    .complete-form {
+      display: none;
+      margin-top: 0.6rem;
+      padding: 0.6rem 0.75rem;
+      background: #f0fdf4;
+      border: 1.5px solid #86efac;
+      border-radius: 8px;
+      gap: 0.5rem;
+      align-items: center;
+      flex-wrap: wrap;
+    }
+    .complete-form.visible { display: flex; }
+
+    .complete-form label { font-size: 0.78rem; color: #16a34a; font-weight: 700; text-transform: uppercase; white-space: nowrap; }
+
+    .complete-form input {
+      flex: 1;
+      min-width: 120px;
+      padding: 0.35rem 0.6rem;
+      border: 1.5px solid #86efac;
+      border-radius: 6px;
+      font-size: 0.88rem;
+      background: #fff;
+    }
+    .complete-form input:focus { outline: none; border-color: #16a34a; }
+
+    .btn-confirm {
+      padding: 0.35rem 0.8rem;
+      background: #16a34a;
+      color: #fff;
+      border: none;
+      border-radius: 6px;
+      font-size: 0.82rem;
+      font-weight: 700;
+      cursor: pointer;
+      font-family: inherit;
+    }
+    .btn-confirm:hover { background: #15803d; }
+
+    .btn-cancel-confirm {
+      padding: 0.35rem 0.65rem;
+      background: none;
+      color: #6b7280;
+      border: 1.5px solid #d1d5db;
+      border-radius: 6px;
+      font-size: 0.82rem;
+      cursor: pointer;
+      font-family: inherit;
+    }
+    .btn-cancel-confirm:hover { background: #f3f4f6; }
+
+    /* ── Completed section toggle ── */
+    .section-toggle {
+      background: none;
+      border: none;
+      cursor: pointer;
+      font-size: 1.1rem;
+      font-weight: 600;
+      color: #16213e;
+      display: flex;
+      align-items: center;
+      gap: 0.4rem;
+      padding: 0;
+      font-family: inherit;
+    }
+    .section-toggle .chevron { font-style: normal; font-size: 0.75rem; transition: transform 0.2s; display: inline-block; }
+    .section-toggle.collapsed .chevron { transform: rotate(-90deg); }
+
+    @media (max-width: 540px) {
+      .form-grid { grid-template-columns: 1fr; }
+      .form-group.full { grid-column: 1; }
+    }
+  </style>
+</head>
+<body>
+
+<header>
+  <span>📋</span>
+  <h1>Task Tracker</h1>
+</header>
+
+<main>
+  <!-- Add Task Form -->
+  <div class="card">
+    <h2>Add New Task</h2>
+    <form id="task-form">
+      <div class="form-grid">
+        <div class="form-group full">
+          <label for="title">Task Title *</label>
+          <input type="text" id="title" placeholder="What needs to be done?" required />
+        </div>
+        <div class="form-group">
+          <label for="dueDate">Due Date *</label>
+          <input type="date" id="dueDate" required />
+        </div>
+        <div class="form-group">
+          <label for="owner">Owner *</label>
+          <input type="text" id="owner" placeholder="Who is responsible?" required />
+        </div>
+        <div class="form-group full">
+          <label for="notes">Notes <span style="font-weight:400;text-transform:none;">(optional)</span></label>
+          <textarea id="notes" placeholder="Any extra details..."></textarea>
+        </div>
+      </div>
+      <button type="submit" class="btn-add">+ Add Task</button>
+      <p class="error-msg" id="error-msg"></p>
+    </form>
+  </div>
+
+  <!-- Active Tasks -->
+  <div class="section">
+    <div class="list-header">
+      <h2>Active Tasks</h2>
+      <span class="badge badge-active" id="active-count">0</span>
+    </div>
+    <div class="task-list" id="active-list">
+      <p class="empty-state">No active tasks.</p>
+    </div>
+  </div>
+
+  <!-- Completed Tasks -->
+  <div class="section">
+    <div class="list-header">
+      <button class="section-toggle" id="completed-toggle" onclick="toggleCompleted()">
+        <span class="chevron">▼</span> Completed Tasks
+      </button>
+      <span class="badge badge-done" id="completed-count">0</span>
+    </div>
+    <div id="completed-section">
+      <div class="task-list" id="completed-list">
+        <p class="empty-state">No completed tasks yet.</p>
+      </div>
+    </div>
+  </div>
+</main>
+
+<script>
+  const form = document.getElementById('task-form');
+  const errorMsg = document.getElementById('error-msg');
+
+  function todayStr() {
+    return new Date().toISOString().slice(0, 10);
+  }
+
+  function isOverdue(dueDateStr) {
+    return dueDateStr < todayStr();
+  }
+
+  function formatDate(dateStr) {
+    const [y, m, d] = dateStr.split('-');
+    return new Date(y, m - 1, d).toLocaleDateString('en-US', {
+      weekday: 'short', year: 'numeric', month: 'short', day: 'numeric'
+    });
+  }
+
+  function formatDateTime(isoStr) {
+    return new Date(isoStr).toLocaleString('en-US', {
+      month: 'short', day: 'numeric', year: 'numeric',
+      hour: 'numeric', minute: '2-digit'
+    });
+  }
+
+  function escHtml(str) {
+    return str.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;')
+              .replace(/"/g,'&quot;').replace(/'/g,'&#39;');
+  }
+
+  async function loadTasks() {
+    const res = await fetch('/api/tasks');
+    const { active, completed } = await res.json();
+    renderActive(active);
+    renderCompleted(completed);
+  }
+
+  function renderActive(tasks) {
+    const list = document.getElementById('active-list');
+    document.getElementById('active-count').textContent = tasks.length;
+
+    if (tasks.length === 0) {
+      list.innerHTML = '<p class="empty-state">No active tasks. Add one above!</p>';
+      return;
+    }
+
+    list.innerHTML = tasks.map(task => {
+      const overdue = isOverdue(task.dueDate);
+      return `
+        <div class="task-item ${overdue ? 'overdue' : ''}" id="task-${task.id}">
+          <div class="task-icon">${overdue ? '🔴' : '🔵'}</div>
+          <div class="task-body">
+            <div class="task-title">
+              ${escHtml(task.title)}
+              ${overdue ? '<span class="pill pill-overdue">Overdue</span>' : ''}
+            </div>
+            <div class="task-meta">
+              <span>📅 <span class="task-due">${formatDate(task.dueDate)}</span></span>
+              <span>👤 ${escHtml(task.owner)}</span>
+            </div>
+            ${task.notes ? `<div class="task-notes">${escHtml(task.notes)}</div>` : ''}
+            <div class="complete-form" id="cf-${task.id}">
+              <label for="cby-${task.id}">Completed by</label>
+              <input type="text" id="cby-${task.id}" placeholder="Your name" />
+              <button class="btn-confirm" onclick="confirmDone('${task.id}')">Confirm</button>
+              <button class="btn-cancel-confirm" onclick="cancelDone('${task.id}')">Cancel</button>
+            </div>
+          </div>
+          <div class="task-actions">
+            <button class="btn-icon btn-done" onclick="startDone('${task.id}')">✔ Mark Done</button>
+            <button class="btn-icon btn-delete" title="Delete task" onclick="deleteTask('${task.id}')">✕</button>
+          </div>
+        </div>
+      `;
+    }).join('');
+  }
+
+  function renderCompleted(tasks) {
+    const list = document.getElementById('completed-list');
+    document.getElementById('completed-count').textContent = tasks.length;
+
+    if (tasks.length === 0) {
+      list.innerHTML = '<p class="empty-state">No completed tasks yet.</p>';
+      return;
+    }
+
+    list.innerHTML = tasks.map(task => `
+      <div class="task-item done" id="task-${task.id}">
+        <div class="task-icon">✅</div>
+        <div class="task-body">
+          <div class="task-title">${escHtml(task.title)}</div>
+          <div class="task-meta">
+            <span>📅 Due: ${formatDate(task.dueDate)}</span>
+            <span>👤 Owner: ${escHtml(task.owner)}</span>
+          </div>
+          <div class="task-meta" style="margin-top:0.2rem;">
+            <span>✔ Completed by <strong>${escHtml(task.completedBy)}</strong></span>
+            <span>🕐 ${formatDateTime(task.completedAt)}</span>
+          </div>
+          ${task.notes ? `<div class="task-notes">${escHtml(task.notes)}</div>` : ''}
+        </div>
+        <div class="task-actions">
+          <button class="btn-icon btn-reopen" onclick="reopenTask('${task.id}')">↩ Reopen</button>
+          <button class="btn-icon btn-delete" title="Delete task" onclick="deleteTask('${task.id}')">✕</button>
+        </div>
+      </div>
+    `).join('');
+  }
+
+  function startDone(id) {
+    const cf = document.getElementById('cf-' + id);
+    cf.classList.add('visible');
+    document.getElementById('cby-' + id).focus();
+  }
+
+  function cancelDone(id) {
+    const cf = document.getElementById('cf-' + id);
+    cf.classList.remove('visible');
+    document.getElementById('cby-' + id).value = '';
+  }
+
+  async function confirmDone(id) {
+    const completedBy = document.getElementById('cby-' + id).value.trim();
+    if (!completedBy) {
+      document.getElementById('cby-' + id).focus();
+      return;
+    }
+    await fetch(`/api/tasks/${id}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ completed: true, completedBy })
+    });
+    loadTasks();
+  }
+
+  async function reopenTask(id) {
+    await fetch(`/api/tasks/${id}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ completed: false })
+    });
+    loadTasks();
+  }
+
+  async function deleteTask(id) {
+    await fetch(`/api/tasks/${id}`, { method: 'DELETE' });
+    loadTasks();
+  }
+
+  // Allow pressing Enter in the "completed by" input to confirm
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' && e.target.matches('.complete-form input')) {
+      const id = e.target.id.replace('cby-', '');
+      confirmDone(id);
+    }
+    if (e.key === 'Escape' && e.target.matches('.complete-form input')) {
+      const id = e.target.id.replace('cby-', '');
+      cancelDone(id);
+    }
+  });
+
+  // Collapse/expand completed section
+  function toggleCompleted() {
+    const section = document.getElementById('completed-section');
+    const toggle = document.getElementById('completed-toggle');
+    const hidden = section.style.display === 'none';
+    section.style.display = hidden ? '' : 'none';
+    toggle.classList.toggle('collapsed', !hidden);
+  }
+
+  form.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    errorMsg.style.display = 'none';
+
+    const body = {
+      title: document.getElementById('title').value.trim(),
+      dueDate: document.getElementById('dueDate').value,
+      owner: document.getElementById('owner').value.trim(),
+      notes: document.getElementById('notes').value.trim()
+    };
+
+    const res = await fetch('/api/tasks', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body)
+    });
+
+    if (!res.ok) {
+      const { error } = await res.json();
+      errorMsg.textContent = error;
+      errorMsg.style.display = 'block';
+      return;
+    }
+
+    form.reset();
+    loadTasks();
+  });
+
+  loadTasks();
+</script>
+</body>
+</html>
